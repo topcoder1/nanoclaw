@@ -1,9 +1,10 @@
 name: PR Codex Review
 
 # OpenAI Codex CLI as a third-party reviewer for vendor diversity.
-# Runs on risk:sensitive AND risk:blocked PRs (per .github/risk-paths.yml).
+# Runs on risk:sensitive AND risk:blocked PRs (job `review`) and on
+# risk:standard PRs (job `review_standard`, below), per .github/risk-paths.yml.
 # Pairs with Claude Review (every PR via pr-review.yml) for independent-model
-# coverage on high-impact code paths.
+# coverage.
 #
 # Why blocked is included: blocked-path PRs (workflows, Dockerfile, secrets,
 # CODEOWNERS, risk-paths.yml) require manual merge by design — auto-merge is
