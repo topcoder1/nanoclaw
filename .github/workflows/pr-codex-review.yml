@@ -1,9 +1,10 @@
 name: PR Codex Review
 
 # OpenAI Codex CLI as a third-party reviewer for vendor diversity.
-# Runs on risk:sensitive AND risk:blocked PRs (per .github/risk-paths.yml).
+# Runs on risk:sensitive AND risk:blocked PRs (job `review`) and on
+# risk:standard PRs (job `review_standard`, below), per .github/risk-paths.yml.
 # Pairs with Claude Review (every PR via pr-review.yml) for independent-model
-# coverage on high-impact code paths.
+# coverage.
 #
 # Why blocked is included: blocked-path PRs (workflows, Dockerfile, secrets,
 # CODEOWNERS, risk-paths.yml) require manual merge by design — auto-merge is
@@ -63,6 +64,46 @@ jobs:
       !cancelled() &&
       (needs.codex-classify.outputs.risk_class == 'sensitive' ||
        needs.codex-classify.outputs.risk_class == 'blocked')
+    uses: topcoder1/ci-workflows/.github/workflows/codex-review.yml@main
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  # risk:standard — the class that was reaching main with no second-model read.
+  # `standard` is the FALLBACK for any path matching no rule in risk-paths.yml
+  # AND the class claude-author-automerge.yml will auto-merge, so it was the
+  # largest body of unreviewed code.
+  #
+  # THE JOB ID IS A SECURITY BOUNDARY — do NOT fold this into `review`, and
+  # give no job here a display `name:`, which would take the id's place.
+  # Each lane publishes "<job id> / model / Codex Review" and then
+  # "<job id> / Codex Review" (since topcoder1/ci-workflows#320), and
+  # claude-author-automerge.yml's `codex_check_name` names the check whose
+  # SUCCESS bypasses the risk-tier manual-merge gate. Its default has been
+  # empty since topcoder1/ci-workflows#273, so the bypass is off unless this
+  # repo's claude-author-automerge.yml caller sets it. A repo that sets it to
+  # "review / Codex Review" gets the bypass, and this job id keeps standard
+  # PRs out of it. That bypass trusts a CONCLUSION, not a review: when
+  # codex-gate.mjs skips (diff under its size threshold, or docs/tests-only)
+  # the review steps skip but the job still concludes `success`. Routing
+  # `standard` through `review` would let a SMALL change to an
+  # auth/billing/migration path — classified `standard` because it is not in
+  # this repo's `sensitive:` list, yet flagged risky=1 by the central regex —
+  # auto-merge with Codex having read nothing.
+  # `review_standard` matches no codex_check_name: coverage, no new bypass.
+  #
+  # Not a required check, so a person can merge before it finishes. But
+  # claude-author-automerge.yml's quiet gate waits for every "... / Codex
+  # Review" check (its review_check_names default; on a private repo the
+  # automerge caller needs `checks: read` to see them) and holds a PR while
+  # one is failing, so the automerge bot does not merge a standard PR ahead
+  # of this review. Without the OPENAI_API_KEY secret this job fails on every
+  # PR the cost gate lets through. Spend is bounded by codex-gate.mjs
+  # (small-diff and docs/tests-only skips).
+  review_standard:
+    needs: codex-classify
+    if: |
+      !cancelled() &&
+      needs.codex-classify.outputs.risk_class == 'standard'
     uses: topcoder1/ci-workflows/.github/workflows/codex-review.yml@main
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
